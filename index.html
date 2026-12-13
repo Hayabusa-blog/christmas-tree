@@ -177,6 +177,16 @@
       <button id="share-btn" class="btn mt-4 text-xs px-4 py-2 rounded-full border border-gold/30 bg-pine/50 text-cream/90">🔗 复制分享链接</button>
     </div>
 
+    <!-- 圣诞树本体展示 -->
+    <div class="flex justify-center mb-6 animate-fadeInUp">
+      <div id="tree-visual" class="w-56 sm:w-64" style="filter:drop-shadow(0 0 30px rgba(232,201,122,.25))"></div>
+    </div>
+
+    <!-- 删除说明（仅树主人可见） -->
+    <div class="text-center mb-6 animate-fadeInUp">
+      <button id="delete-btn" class="btn hidden text-xs px-4 py-2 rounded-full border border-rose-400/40 bg-pine/50 text-rose-300 hover:bg-rose-400/10">🗑️ 删除我的圣诞树</button>
+    </div>
+
     <!-- 倒计时 / 拆开 -->
     <div class="panel p-6 mb-6 glow text-center">
       <div id="countdown-wrap">
@@ -267,7 +277,7 @@
 <script>
   // ============ 【替换位置】Supabase 配置 ============
   const SUPABASE_URL = "https://fbcfgnkcusgzxcjeeigz.supabase.co"; // ← 替换为你的 Project URL
-  const SUPABASE_ANON_KEY = "fbcfgnkcusgzxcjeeigz";            // ← 替换为你的 anon public key
+  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZiY2ZnbmtjdXNnenhjamVlaWd6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxNTc3NDgsImV4cCI6MjExMjczMzc0OH0.KzmhtIY4MDmVpGir6aZpB3_ZK6vGuaS8sIUDpaoEEvY"; // ← legacy anon key（旧版 JWT 格式，兼容所有 SDK）
   // =================================================
 
   const $ = (s) => document.querySelector(s);
@@ -282,9 +292,9 @@
   //       之后所有 12/24 判定与倒计时都用 真实时间 = Date.now() + offset。
   // 选用的 API 均为无 Cookie、无追踪的纯时间服务，符合隐私要求。
   const TIME_APIS = [
-    { url: "https://worldtimeapi.org/api/timezone/Etc/UTC",        parse: (j) => Date.parse(j.utc_datetime) },
-    { url: "https://timeapi.io/api/Time/current/zone?timeZone=UTC", parse: (j) => Date.parse(j.dateTime) },
-    { url: "https://worldclockapi.com/api/json/utc/now",           parse: (j) => Date.parse(j.currentDateTime) }
+    { url: "https://timeapi.io/api/Time/current/zone?timeZone=UTC", parse: (j) => Date.parse(j.dateTime) },      // 稳定，无 key，CORS 开放
+    { url: "https://worldtimeapi.org/api/timezone/Etc/UTC",        parse: (j) => Date.parse(j.utc_datetime) },  // 不稳定，放后面
+    { url: "https://worldclockapi.com/api/json/utc/now",           parse: (j) => Date.parse(j.currentDateTime) } // 兜底
   ];
   let serverOffsetMs = 0;   // 真实时间 = 本地 Date.now() + serverOffsetMs
   let timeSynced = false;   // 是否已成功同步（失败则回退本地时间）
@@ -363,11 +373,21 @@
   };
 
   // ============ 音乐 / 雪花 ============
+  // 按需加载 + 多源回退：只在用户主动点击「音乐」时才加载并播放，
+  // 避免页面加载时因防盗链(403)或跨域报错阻塞，同时符合浏览器自动播放策略。
+  // 音乐源均为 CC0 许可（OpenGameArt / archive.org），免费可商用、无署名要求。
+  const AUDIO_SOURCES = [
+    "https://opengameart.org/sites/default/files/Christmas%20synths.mp3", // CC0 「圣诞合成器」循环
+    "https://opengameart.org/sites/default/files/Christmas%20synths.ogg", // CC0 同曲 ogg 兜底
+    "https://archive.org/download/JingleBellroute9Lounge1978/Jingle-Bells_64kb.mp3" // archive.org 直链兜底
+  ];
+
   const audio = new Audio();
   audio.loop = true;
-  audio.preload = "auto";
-  audio.src = "https://cdn.pixabay.com/download/audio/2022/10/18/audio_31c2a6f6b0.mp3"; // ← 【替换位置】CC0 背景音乐
+  audio.preload = "none";       // 不预载，点开才加载
   audio.volume = 0.6;
+  let audioIdx = -1;            // 当前已加载成功的源索引
+  let audioReady = false;
 
   let musicOn = LS.get("musicOn", false);
   let snowOn = LS.get("snowOn", true);
@@ -384,12 +404,42 @@
     $("#volume-val").textContent = v + "%";
     LS.set("volume", v);
   }
+
+  // 尝试用下一个源加载并播放
+  function tryPlayAudio() {
+    audioIdx++;
+    if (audioIdx >= AUDIO_SOURCES.length) {
+      // 全部失败：提示用户
+      showToast("🎵 音乐暂时无法加载，已为你静音", true);
+      audioIdx = -1;
+      audioReady = false;
+      musicOn = false;
+      LS.set("musicOn", false);
+      renderMusicUI();
+      return;
+    }
+    audio.src = AUDIO_SOURCES[audioIdx];
+    audio.play().catch(() => {
+      // 该源失败（可能是网络/解码错误，error 事件会再次触发 tryPlayAudio）
+    });
+  }
+
   $("#music-btn").addEventListener("click", () => {
     musicOn = !musicOn;
     LS.set("musicOn", musicOn);
-    if (musicOn) audio.play().catch(() => {});
-    else audio.pause();
+    if (musicOn) {
+      if (audioReady) { audio.play().catch(() => {}); }
+      else tryPlayAudio();
+    } else {
+      audio.pause();
+    }
     renderMusicUI();
+  });
+  // 音频成功开始播放即标记可用
+  audio.addEventListener("playing", () => { audioReady = true; });
+  audio.addEventListener("error", () => {
+    // 当前源加载失败 → 尝试下一个源（避免 play().catch 与 error 双重触发导致的跳源）
+    if (musicOn && audioReady === false) tryPlayAudio();
   });
   $("#volume-slider").addEventListener("input", (e) => setVolume(parseInt(e.target.value, 10)));
   $("#snow-btn").addEventListener("click", () => {
@@ -441,6 +491,26 @@
   function treeCodeFromUrl() {
     const p = new URLSearchParams(location.search);
     return p.get("t");
+  }
+
+  // 生成树主人凭证（随机密钥），仅保存在本机 localStorage，不上传任何个人信息
+  function genSecret() {
+    const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let s = "";
+    const r = crypto.getRandomValues(new Uint32Array(32));
+    for (let i = 0; i < 32; i++) s += chars[r[i] % chars.length];
+    return s;
+  }
+  // 按树短码记住本机持有的主人凭证：mySecrets = { [tree_code]: owner_secret }
+  function getMySecret(code) {
+    try { return (LS.get("mySecrets", {}) || {})[code] || null; } catch { return null; }
+  }
+  function setMySecret(code, secret) {
+    try {
+      const all = LS.get("mySecrets", {}) || {};
+      all[code] = secret;
+      LS.set("mySecrets", all);
+    } catch {}
   }
 
   // ============ 圣诞树样式 ============
@@ -536,11 +606,12 @@
 
     const btn = $("#claim-btn"); btn.disabled = true; $("#claim-label").textContent = "🎄 领取中…";
     let code = genCode();
+    const secret = genSecret();
     let done = false;
     // 短码碰撞重试（最多 5 次）
     for (let i = 0; i < 5 && !done; i++) {
       const { data, error } = await sb.from("christmas_trees")
-        .insert({ tree_code: code, owner_name: isAnon ? null : name, is_anonymous: isAnon })
+        .insert({ tree_code: code, owner_name: isAnon ? null : name, is_anonymous: isAnon, owner_secret: secret })
         .select("id, tree_code, owner_name, is_anonymous").single();
       if (!error) { currentTree = data; done = true; }
       else if (error.code === "23505") { code = genCode(); } // 唯一冲突，换码
@@ -548,6 +619,7 @@
     }
     btn.disabled = false; $("#claim-label").textContent = "🎄 领取我的圣诞树";
     if (done) {
+      setMySecret(code, secret);           // 记住本机主人凭证
       // 更新 URL 并切到树视图（保留短码，便于分享）
       history.replaceState(null, "", "?t=" + code);
       renderTreeHeader();
@@ -591,7 +663,37 @@
     const owner = currentTree.is_anonymous ? "匿名" : (currentTree.owner_name || "匿名");
     $("#tree-owner-name").textContent = owner;
     $("#tree-sub").textContent = "朋友为你封存的祝福，将在平安夜拆开";
+    // 圣诞树本体：用树 id 播种，保证同一棵树样式恒定
+    const style = makeTreeStyle(currentTree.id);
+    $("#tree-visual").innerHTML = treeSVG(style);
+    // 只有本机持有主人凭证的人才能看到删除按钮
+    const isOwner = getMySecret(currentTree.tree_code) != null;
+    $("#delete-btn").classList.toggle("hidden", !isOwner);
   }
+
+  // ============ 删除圣诞树 ============
+  $("#delete-btn").addEventListener("click", async () => {
+    if (!sb || !currentTree) return;
+    const secret = getMySecret(currentTree.tree_code);
+    if (!secret) { showToast("只有树主人可以删除", true); return; }
+    if (!confirm("确定要删除这棵圣诞树吗？删除后所有祝福将一并移除，且无法恢复。")) return;
+    const btn = $("#delete-btn"); btn.disabled = true; btn.textContent = "🗑️ 删除中…";
+    try {
+      const { data, error } = await sb.rpc("delete_tree", { p_tree_id: currentTree.id, p_secret: secret });
+      if (error) throw error;
+      if (!data) { showToast("删除失败：凭证校验未通过", true); btn.disabled = false; btn.textContent = "🗑️ 删除我的圣诞树"; return; }
+      // 清除本机凭证
+      try { const all = LS.get("mySecrets", {}) || {}; delete all[currentTree.tree_code]; LS.set("mySecrets", all); } catch {}
+      currentTree = null;
+      history.replaceState(null, "", location.pathname);
+      showClaim();
+      showToast("🗑️ 圣诞树已删除");
+    } catch (err) {
+      console.error(err);
+      btn.disabled = false; btn.textContent = "🗑️ 删除我的圣诞树";
+      showToast("删除失败，请稍后再试", true);
+    }
+  });
 
   // ============ 倒计时 / 拆开 ============
   let cdTimer = null;
@@ -792,13 +894,8 @@
     if (likedSet.has(String(wish.id))) { showToast("你已经点过赞啦 ❤️"); return; }
     try {
       const { error } = await sb.rpc("increment_like", { wish_id: wish.id });
-      if (error) {
-        const { data, error: e2 } = await sb.from("christmas_wishes")
-          .update({ like_count: wish.like_count + 1 }).eq("id", wish.id)
-          .select("like_count").single();
-        if (e2) throw e2;
-        wish.like_count = data.like_count;
-      } else { wish.like_count += 1; }
+      if (error) throw error;
+      wish.like_count += 1;
       likedSet.add(String(wish.id));
       LS.set("liked", [...likedSet]);
       document.querySelectorAll(`[data-id="${wish.id}"] .like-count`).forEach(el => el.textContent = wish.like_count);
