@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="description" content="领一颗属于你的圣诞树，邀请朋友写祝福，平安夜一起拆开。" />
+<meta name="theme-color" content="#1b3a2f" />
+<title>🎄 领取你的圣诞树</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          pine: { DEFAULT: '#1b3a2f', light: '#2b5a47', dark: '#10261e' },
+          berry: { DEFAULT: '#a63a3a', dark: '#7c2525' },
+          gold:  { DEFAULT: '#d9b45c', soft: '#e8c97a' },
+          cream: '#f6efe3'
+        },
+        fontFamily: {
+          serif: ['"Songti SC"', '"Noto Serif SC"', 'Georgia', 'serif']
+        }
+      }
+    }
+  }
+</script>
+
+<style>
+  :root { color-scheme: dark; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: radial-gradient(1200px 800px at 50% -10%, #2b5a47 0%, #1b3a2f 45%, #10261e 100%) fixed;
+    color: #f6efe3;
+    min-height: 100vh;
+  }
+  .stars-bg {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      radial-gradient(1.5px 1.5px at 12% 22%, rgba(255,255,255,.7), transparent 60%),
+      radial-gradient(1px 1px at 78% 15%, rgba(255,255,255,.5), transparent 60%),
+      radial-gradient(1.5px 1.5px at 55% 35%, rgba(232,201,122,.6), transparent 60%),
+      radial-gradient(1px 1px at 30% 70%, rgba(255,255,255,.4), transparent 60%),
+      radial-gradient(1.5px 1.5px at 88% 62%, rgba(255,255,255,.5), transparent 60%);
+  }
+  #snow-canvas { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+  .app { position: relative; z-index: 2; }
+
+  @keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  @keyframes fadeInUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes twinkle { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.82); } }
+  @keyframes breathe { 0%,100% { opacity: .5; } 50% { opacity: 1; } }
+  @keyframes glowPulse { 0%,100% { box-shadow: 0 0 18px rgba(217,180,92,.25); } 50% { box-shadow: 0 0 34px rgba(232,201,122,.5); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes shake { 0%,100%{transform:rotate(0)} 20%{transform:rotate(-5deg)} 40%{transform:rotate(5deg)} 60%{transform:rotate(-4deg)} 80%{transform:rotate(4deg)} }
+
+  .animate-floaty { animation: floaty 6s ease-in-out infinite; }
+  .animate-fadeInUp { animation: fadeInUp .45s ease both; }
+  .card-hover { transition: transform .3s ease, box-shadow .3s ease; }
+  .card-hover:hover { transform: translateY(-4px); }
+
+  .panel {
+    background: linear-gradient(160deg, rgba(43,90,71,.55), rgba(16,38,30,.75));
+    border: 1px solid rgba(217,180,92,.18);
+    border-radius: 1rem;
+    backdrop-filter: blur(4px);
+  }
+  .panel.glow { animation: glowPulse 4.5s ease-in-out infinite; }
+
+  .wish-text { white-space: pre-wrap; word-break: break-word; }
+  .btn { transition: transform .15s ease, opacity .2s ease, background .2s ease; }
+  .btn:active { transform: scale(.96); }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+
+  input, textarea { outline: none; }
+  textarea::-webkit-scrollbar { width: 6px; }
+  textarea::-webkit-scrollbar-thumb { background: rgba(217,180,92,.3); border-radius: 3px; }
+
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(8,15,12,.72); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center; padding: 1rem;
+  }
+  .modal-panel {
+    background: linear-gradient(165deg, #2b5a47, #163126);
+    border: 1px solid rgba(217,180,92,.3);
+    border-radius: 1.25rem; max-width: 34rem; width: 100%;
+    max-height: 88vh; overflow-y: auto; animation: fadeInUp .3s ease both;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  }
+
+  input[type=range] { -webkit-appearance: none; background: transparent; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(217,180,92,.3); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #e8c97a; margin-top: -6px; box-shadow: 0 0 8px rgba(232,201,122,.6); }
+
+  .skeleton { background: linear-gradient(90deg, rgba(43,90,71,.3) 25%, rgba(217,180,92,.12) 50%, rgba(43,90,71,.3) 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+
+  .toast { position: fixed; left: 50%; bottom: 2rem; transform: translateX(-50%); z-index: 80; }
+
+  /* 礼物盒 */
+  .gift-box { cursor: pointer; position: relative; }
+  .gift-box.shaking { animation: shake .6s ease; }
+
+  /* 拆开动画的祝福弹出 */
+  .reveal-item { animation: fadeInUp .5s ease both; }
+</style>
+</head>
+<body>
+
+<div class="stars-bg" aria-hidden="true"></div>
+<canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+<div class="app max-w-3xl mx-auto px-4 pb-24 pt-6">
+
+  <!-- 顶栏 -->
+  <header class="flex items-center justify-between mb-6">
+    <div class="flex items-center gap-2">
+      <span class="text-2xl" aria-hidden="true">🎄</span>
+      <h1 class="text-xl font-semibold tracking-wide text-gold" style="text-shadow:0 0 18px rgba(217,180,92,.4)">圣诞留言树</h1>
+    </div>
+    <div class="flex items-center gap-2 text-sm">
+      <button id="music-btn" class="btn flex items-center gap-1.5 px-3 py-2 rounded-full border border-gold/30 bg-pine/50 text-cream" aria-label="音乐开关" title="音乐开关">
+        <span id="music-icon">🔇</span><span id="music-label">音乐</span>
+      </button>
+      <button id="snow-btn" class="btn flex items-center gap-1.5 px-3 py-2 rounded-full border border-gold/30 bg-pine/50 text-cream" aria-label="雪花开关" title="雪花开关">
+        <span id="snow-icon">❄️</span><span>雪花</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="volume-row" class="hidden items-center gap-3 mb-6 px-1">
+    <span class="text-xs text-cream/70 whitespace-nowrap">音量</span>
+    <input id="volume-slider" type="range" min="0" max="100" value="60" class="flex-1" aria-label="音量控制" />
+    <span id="volume-val" class="text-xs text-cream/70 w-8 text-right">60%</span>
+  </div>
+
+  <!-- ==================== 视图 A：领取圣诞树（无 ?t= 或 ?t= 无效） ==================== -->
+  <section id="view-claim" class="hidden">
+    <div class="text-center mb-8 animate-fadeInUp">
+      <p class="text-sm tracking-[.35em] text-cream/60 mb-2">MERRY CHRISTMAS</p>
+      <h2 class="text-3xl sm:text-4xl font-serif font-bold leading-relaxed">
+        领取一棵<span class="text-gold" style="text-shadow:0 0 24px rgba(232,201,122,.5)">属于你的圣诞树</span>
+      </h2>
+      <p class="mt-3 text-sm text-cream/70">领一棵树，把专属链接发给朋友。朋友为你写下祝福，平安夜一起拆开 🌟</p>
+    </div>
+
+    <div class="panel p-5 mb-6 glow animate-fadeInUp">
+      <form id="claim-form" autocomplete="off" novalidate>
+        <label class="flex items-center gap-2 cursor-pointer select-none mb-3">
+          <input id="claim-anon" type="checkbox" class="w-4 h-4 accent-[#d9b45c]" />
+          <span class="text-sm text-cream/90">匿名领树</span>
+          <span class="text-xs text-cream/50">（不显示你的昵称，展示为「匿名」）</span>
+        </label>
+        <div id="claim-name-wrap" class="mb-4">
+          <input id="claim-name" type="text" maxlength="16" placeholder="树的主人昵称（16 字内）"
+                 class="w-full px-4 py-2.5 rounded-lg bg-pine-dark/60 border border-gold/20 text-cream placeholder:text-cream/40" />
+        </div>
+        <button id="claim-btn" type="submit" class="btn w-full py-3 rounded-full font-semibold text-pine-dark bg-gold hover:bg-gold-soft" style="box-shadow:0 0 24px rgba(217,180,92,.35)">
+          <span id="claim-label">🎄 领取我的圣诞树</span>
+        </button>
+        <p id="claim-error" class="hidden mt-3 text-sm text-rose-300"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- ==================== 视图 B：某棵树（?t= 有效） ==================== -->
+  <section id="view-tree" class="hidden">
+    <!-- 树主人信息 + 分享 -->
+    <div class="text-center mb-8 animate-fadeInUp">
+      <p class="text-sm tracking-[.35em] text-cream/60 mb-2">MERRY CHRISTMAS</p>
+      <h2 class="text-3xl font-serif font-bold text-gold" style="text-shadow:0 0 24px rgba(232,201,122,.5)">
+        <span id="tree-owner-name">——</span> 的圣诞树
+      </h2>
+      <p id="tree-sub" class="mt-2 text-sm text-cream/70"></p>
+      <button id="share-btn" class="btn mt-4 text-xs px-4 py-2 rounded-full border border-gold/30 bg-pine/50 text-cream/90">🔗 复制分享链接</button>
+    </div>
+
+    <!-- 倒计时 / 拆开 -->
+    <div class="panel p-6 mb-6 glow text-center">
+      <div id="countdown-wrap">
+        <p class="text-sm text-cream/60">距离平安夜拆开祝福还有</p>
+        <div class="flex justify-center gap-2 mt-3 text-center">
+          <div class="bg-pine-dark/60 border border-gold/20 rounded-lg px-3 py-2 min-w-[64px]"><div id="cd-d" class="text-2xl font-bold text-gold">0</div><div class="text-xs text-cream/50">天</div></div>
+          <div class="bg-pine-dark/60 border border-gold/20 rounded-lg px-3 py-2 min-w-[64px]"><div id="cd-h" class="text-2xl font-bold text-gold">0</div><div class="text-xs text-cream/50">时</div></div>
+          <div class="bg-pine-dark/60 border border-gold/20 rounded-lg px-3 py-2 min-w-[64px]"><div id="cd-m" class="text-2xl font-bold text-gold">0</div><div class="text-xs text-cream/50">分</div></div>
+          <div class="bg-pine-dark/60 border border-gold/20 rounded-lg px-3 py-2 min-w-[64px]"><div id="cd-s" class="text-2xl font-bold text-gold">0</div><div class="text-xs text-cream/50">秒</div></div>
+        </div>
+      </div>
+      <div id="reveal-wrap" class="hidden">
+        <p class="text-sm text-cream/60 mb-4">🎁 平安夜到啦，可以拆开你的祝福了！</p>
+        <button id="reveal-btn" class="btn w-full py-3 rounded-full font-semibold text-pine-dark bg-gold hover:bg-gold-soft" style="box-shadow:0 0 24px rgba(217,180,92,.35)">
+          🎁 拆开祝福
+        </button>
+      </div>
+    </div>
+
+    <!-- 写祝福表单（非主人视角 / 任何访客都可写） -->
+    <div class="panel p-5 mb-8">
+      <form id="wish-form" autocomplete="off" novalidate>
+        <label class="flex items-center gap-2 cursor-pointer select-none mb-3">
+          <input id="anonymous-check" type="checkbox" class="w-4 h-4 accent-[#d9b45c]" />
+          <span class="text-sm text-cream/90">匿名留言</span>
+          <span class="text-xs text-cream/50">（勾选后不保存昵称，展示为「匿名」）</span>
+        </label>
+        <div id="nickname-wrap" class="mb-3">
+          <input id="nickname" type="text" maxlength="16" placeholder="你的昵称（16 字内）"
+                 class="w-full px-4 py-2.5 rounded-lg bg-pine-dark/60 border border-gold/20 text-cream placeholder:text-cream/40" />
+        </div>
+        <textarea id="message" rows="4" maxlength="200" placeholder="写下你的圣诞祝福（10～200 字），平安夜才拆开…"
+          class="w-full px-4 py-3 rounded-lg bg-pine-dark/60 border border-gold/20 text-cream placeholder:text-cream/40 resize-none"></textarea>
+        <div class="flex justify-end mt-1 mb-3">
+          <span id="char-count" class="text-xs text-cream/50">0 / 200</span>
+        </div>
+        <div class="flex flex-wrap gap-2 mb-4">
+          <span class="text-xs text-cream/50 self-center">快捷祝福：</span>
+          <button type="button" class="quick-btn btn text-xs px-3 py-1.5 rounded-full border border-gold/25 bg-pine/40 text-cream/90">圣诞快乐，平安喜乐</button>
+          <button type="button" class="quick-btn btn text-xs px-3 py-1.5 rounded-full border border-gold/25 bg-pine/40 text-cream/90">愿所有美好如约而至</button>
+          <button type="button" class="quick-btn btn text-xs px-3 py-1.5 rounded-full border border-gold/25 bg-pine/40 text-cream/90">愿你所愿，皆能实现</button>
+          <button type="button" class="quick-btn btn text-xs px-3 py-1.5 rounded-full border border-gold/25 bg-pine/40 text-cream/90">送你一颗最亮的星</button>
+        </div>
+        <button id="submit-btn" type="submit" class="btn w-full py-3 rounded-full font-semibold text-pine-dark bg-gold hover:bg-gold-soft" style="box-shadow:0 0 24px rgba(217,180,92,.35)">
+          <span id="submit-label">🎁 封存我的祝福</span>
+        </button>
+        <p id="form-error" class="hidden mt-3 text-sm text-rose-300"></p>
+      </form>
+    </div>
+
+    <!-- 祝福列表（封存态 / 拆开后） -->
+    <section class="mt-8">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="list-title" class="text-lg font-semibold text-gold">🎄 已封存的祝福</h3>
+        <span id="list-count" class="text-xs text-cream/50"></span>
+      </div>
+      <div id="wish-list" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+      <div id="list-loading" class="flex justify-center py-8 hidden">
+        <div class="w-6 h-6 border-2 border-gold/30 border-t-gold rounded-full" style="animation:spin .8s linear infinite"></div>
+      </div>
+      <p id="list-empty" class="text-center text-cream/50 py-10 hidden">还没有祝福，快来写下第一条吧 🎁</p>
+      <p id="list-end" class="text-center text-cream/40 text-sm py-6 hidden">— 已经到底啦 —</p>
+    </section>
+  </section>
+
+  <!-- 隐私声明 -->
+  <footer class="mt-12 pt-6 border-t border-gold/15 text-center">
+    <p class="text-xs text-cream/50 leading-relaxed">🛡️ 隐私声明：本网站仅保存您主动提交的祝福内容，不收集 IP、设备信息、浏览轨迹等额外数据。</p>
+  </footer>
+</div>
+
+<!-- 详情弹窗 -->
+<div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal-panel p-6 relative">
+    <button id="detail-close" class="btn absolute top-3 right-3 text-cream/70 hover:text-cream text-2xl leading-none" aria-label="关闭">×</button>
+    <div id="detail-body"></div>
+    <div class="flex gap-3 mt-5">
+      <button id="detail-like" class="btn flex-1 py-2.5 rounded-full border border-gold/30 bg-pine/50 text-cream"></button>
+      <button id="detail-export" class="btn flex-1 py-2.5 rounded-full border border-gold/30 bg-pine/50 text-cream">📷 导出图片</button>
+    </div>
+  </div>
+</div>
+
+<canvas id="export-canvas" width="1080" height="1440" class="hidden"></canvas>
+<div id="toast" class="toast hidden"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // ============ 【替换位置】Supabase 配置 ============
+  const SUPABASE_URL = "https://fbcfgnkcusgzxcjeeigz.supabase.co"; // ← 替换为你的 Project URL
+  const SUPABASE_ANON_KEY = "fbcfgnkcusgzxcjeeigz";            // ← 替换为你的 anon public key
+  // =================================================
+
+  const $ = (s) => document.querySelector(s);
+  const $all = (s) => document.querySelectorAll(s);
+
+  let sb = null;
+  try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY); }
+  catch (e) { console.error("Supabase 初始化失败", e); }
+
+  // ============ 服务端时间校准（防止改本地时钟提前拆开） ============
+  // 目标：用公开免费时间 API 获取真实时间，计算「真实时间 - 本地时间」偏差 offset，
+  //       之后所有 12/24 判定与倒计时都用 真实时间 = Date.now() + offset。
+  // 选用的 API 均为无 Cookie、无追踪的纯时间服务，符合隐私要求。
+  const TIME_APIS = [
+    { url: "https://worldtimeapi.org/api/timezone/Etc/UTC",        parse: (j) => Date.parse(j.utc_datetime) },
+    { url: "https://timeapi.io/api/Time/current/zone?timeZone=UTC", parse: (j) => Date.parse(j.dateTime) },
+    { url: "https://worldclockapi.com/api/json/utc/now",           parse: (j) => Date.parse(j.currentDateTime) }
+  ];
+  let serverOffsetMs = 0;   // 真实时间 = 本地 Date.now() + serverOffsetMs
+  let timeSynced = false;   // 是否已成功同步（失败则回退本地时间）
+
+  async function syncServerTime() {
+    for (const api of TIME_APIS) {
+      try {
+        const t0 = Date.now();
+        const res = await fetch(api.url, { cache: "no-store" });
+        if (!res.ok) continue;
+        const j = await res.json();
+        const serverMs = api.parse(j);
+        if (!serverMs) continue;
+        // 用网络往返折半估算，尽量消除请求延迟误差
+        const t1 = Date.now();
+        const rtt = t1 - t0;
+        serverOffsetMs = serverMs - (t0 + rtt / 2);
+        timeSynced = true;
+        return;
+      } catch (e) { /* 尝试下一个 API */ }
+    }
+    // 全部失败：回退本地时间（offset=0），并提示
+    timeSynced = false;
+    serverOffsetMs = 0;
+  }
+
+  // 当前「真实时间」（毫秒）
+  function realNow() { return Date.now() + serverOffsetMs; }
+
+  // 平安夜目标时间：12 月 24 日 00:00（本地时区），按真实时间所在的年份
+  function christmasEveDate(now) {
+    const y = new Date(now).getFullYear();
+    return new Date(y, 11, 24, 0, 0, 0); // 12 月 24 日 00:00 本地时
+  }
+
+  // ============ 内容安全过滤 ============
+  const BANNED_WORDS = [
+    "赌博", "博彩", "赌场", "下注", "彩票代", "色情", "裸聊", "约炮", "嫖娼",
+    "毒品", "冰毒", "海洛因", "大麻", "摇头丸", "枪支", "爆炸", "杀人", "自杀",
+    "傻逼", "妈的", "操你", "去死", "滚蛋", "法轮", "台独", "港独", "藏独"
+  ];
+  const DANGEROUS_PROTOCOLS = /(?:javascript|vbscript|data|file|blob)\s*:/i;
+  const EVENT_HANDLERS = /\bon[a-z]+\s*=/i;
+
+  function validateText(text) {
+    if (typeof text !== "string") return { ok: false, reason: "请输入有效祝福内容" };
+    const t = text.trim();
+    if (!t) return { ok: false, reason: "请输入有效祝福内容" };
+    if (t.length < 10) return { ok: false, reason: "祝福至少 10 个字哦" };
+    if (t.length > 200) return { ok: false, reason: "祝福最多 200 个字" };
+    if (/<[^>]*>/.test(t)) return { ok: false, reason: "内容包含不允许的字符" };
+    if (/`{1,}/.test(t)) return { ok: false, reason: "内容包含不允许的字符" };
+    if (/[!]?\[.*?\]\(.*?\)/.test(t)) return { ok: false, reason: "内容包含不允许的字符" };
+    if (DANGEROUS_PROTOCOLS.test(t)) return { ok: false, reason: "内容包含不允许的字符" };
+    if (EVENT_HANDLERS.test(t)) return { ok: false, reason: "内容包含不允许的字符" };
+    for (const w of BANNED_WORDS) {
+      if (t.includes(w)) return { ok: false, reason: "内容包含不允许的字符" };
+    }
+    return { ok: true, reason: "" };
+  }
+
+  function escapeHtml(s) {
+    if (s == null) return "";
+    return String(s)
+      .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  }
+  function safeText(s) {
+    return escapeHtml(String(s ?? "").replace(/<[^>]*>/g, ""));
+  }
+
+  // ============ 本地存储 ============
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+  };
+
+  // ============ 音乐 / 雪花 ============
+  const audio = new Audio();
+  audio.loop = true;
+  audio.preload = "auto";
+  audio.src = "https://cdn.pixabay.com/download/audio/2022/10/18/audio_31c2a6f6b0.mp3"; // ← 【替换位置】CC0 背景音乐
+  audio.volume = 0.6;
+
+  let musicOn = LS.get("musicOn", false);
+  let snowOn = LS.get("snowOn", true);
+  audio.volume = LS.get("volume", 60) / 100;
+
+  function renderMusicUI() {
+    $("#music-icon").textContent = musicOn ? "🔊" : "🔇";
+    $("#music-label").textContent = musicOn ? "音乐开" : "音乐";
+    $("#volume-row").classList.toggle("hidden", !musicOn);
+  }
+  function setVolume(v) {
+    audio.volume = v / 100;
+    $("#volume-slider").value = v;
+    $("#volume-val").textContent = v + "%";
+    LS.set("volume", v);
+  }
+  $("#music-btn").addEventListener("click", () => {
+    musicOn = !musicOn;
+    LS.set("musicOn", musicOn);
+    if (musicOn) audio.play().catch(() => {});
+    else audio.pause();
+    renderMusicUI();
+  });
+  $("#volume-slider").addEventListener("input", (e) => setVolume(parseInt(e.target.value, 10)));
+  $("#snow-btn").addEventListener("click", () => {
+    snowOn = !snowOn;
+    LS.set("snowOn", snowOn);
+    $("#snow-icon").textContent = snowOn ? "❄️" : "🚫";
+    drawSnow();
+  });
+
+  // ============ Canvas 雪花 ============
+  const canvas = $("#snow-canvas");
+  const ctx = canvas.getContext("2d");
+  let flakes = [], snowRAF = null;
+  function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
+  function makeFlake(randY) {
+    return { x: Math.random()*canvas.width, y: randY ? Math.random()*canvas.height : -10,
+      r: 1 + Math.random()*2.5, vy: 0.4 + Math.random()*1.2, vx: -0.3 + Math.random()*0.6,
+      o: 0.3 + Math.random()*0.7, drift: Math.random()*Math.PI*2 };
+  }
+  function initFlakes() {
+    flakes = [];
+    const n = Math.min(140, Math.floor(canvas.width * canvas.height / 9000));
+    for (let i = 0; i < n; i++) flakes.push(makeFlake(true));
+  }
+  function drawSnow() {
+    cancelAnimationFrame(snowRAF);
+    if (!snowOn) { ctx.clearRect(0,0,canvas.width,canvas.height); return; }
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for (const f of flakes) {
+      f.y += f.vy; f.x += f.vx + Math.sin(f.drift + f.y*0.01)*0.3; f.drift += 0.006;
+      if (f.y > canvas.height+10) Object.assign(f, makeFlake(false));
+      if (f.x > canvas.width+10) f.x = -10; if (f.x < -10) f.x = canvas.width+10;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI*2);
+      ctx.fillStyle = "rgba(255,255,255,"+f.o+")"; ctx.fill();
+    }
+    snowRAF = requestAnimationFrame(drawSnow);
+  }
+  initFlakes(); drawSnow();
+
+  // ============ 短码生成 ============
+  function genCode() {
+    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+    let s = "";
+    for (let i = 0; i < 8; i++) s += chars[Math.floor(Math.random()*chars.length)];
+    return s;
+  }
+  function treeCodeFromUrl() {
+    const p = new URLSearchParams(location.search);
+    return p.get("t");
+  }
+
+  // ============ 圣诞树样式 ============
+  function seededRandom(seed) {
+    let s = seed % 2147483647; if (s <= 0) s += 2147483646;
+    return () => (s = (s*16807) % 2147483647) / 2147483647;
+  }
+  function pick(r, a) { return a[Math.floor(r()*a.length)]; }
+  const LIGHT_COLORS = ["#ffd166", "#ef476f", "#06d6a0", "#4cc9f0", "#f6b14a"];
+  const ORNAMENT_COLORS = ["#c0392b", "#d9b45c", "#4a9d8a", "#e8c97a", "#a63a3a"];
+  const STAR_BRIGHT = [0.75, 0.85, 1.0];
+
+  function makeTreeStyle(id) {
+    const r = seededRandom(Number(id) || Date.now());
+    return {
+      lightColor: pick(r, LIGHT_COLORS), ornamentColor: pick(r, ORNAMENT_COLORS),
+      ornamentColor2: pick(r, ORNAMENT_COLORS), starBright: pick(r, STAR_BRIGHT),
+      swingDur: (5 + r()*4).toFixed(2)+"s", hueShift: Math.floor(r()*40)-20
+    };
+  }
+  function treeSVG(style) {
+    const g1 = "g-" + Math.random().toString(36).slice(2);
+    return `
+    <svg viewBox="0 0 120 150" class="w-full h-auto" style="filter:hue-rotate(${style.hueShift}deg)">
+      <defs><radialGradient id="${g1}" cx="50%" cy="45%" r="60%">
+        <stop offset="0%" stop-color="rgba(255,255,255,.18)"/><stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+      </radialGradient></defs>
+      <circle cx="60" cy="80" r="55" fill="url(#${g1})" opacity=".6"><animate attributeName="opacity" values=".35;.7;.35" dur="${style.swingDur}" repeatCount="indefinite"/></circle>
+      <rect x="54" y="118" width="12" height="20" rx="3" fill="#6b4226"/>
+      <polygon points="60,18 44,58 76,58" fill="#2d6a4f"/>
+      <polygon points="60,40 36,86 84,86" fill="#256447"/>
+      <polygon points="60,66 28,118 92,118" fill="#1e5638"/>
+      <circle cx="48" cy="72" r="4" fill="${style.ornamentColor}"><animate attributeName="opacity" values=".8;1;.8" dur="3s" repeatCount="indefinite"/></circle>
+      <circle cx="72" cy="88" r="4" fill="${style.ornamentColor2}"><animate attributeName="opacity" values="1;.7;1" dur="3.6s" repeatCount="indefinite"/></circle>
+      <circle cx="58" cy="105" r="4" fill="${style.ornamentColor}"><animate attributeName="opacity" values=".75;1;.75" dur="4.2s" repeatCount="indefinite"/></circle>
+      <circle cx="66" cy="50" r="3.5" fill="${style.ornamentColor2}"><animate attributeName="opacity" values="1;.7;1" dur="3.3s" repeatCount="indefinite"/></circle>
+      <circle cx="44" cy="46" r="2.5" fill="${style.lightColor}"><animate attributeName="opacity" values=".4;1;.4" dur="2.4s" repeatCount="indefinite"/></circle>
+      <circle cx="76" cy="40" r="2.5" fill="${style.lightColor}"><animate attributeName="opacity" values="1;.4;1" dur="2.8s" repeatCount="indefinite"/></circle>
+      <circle cx="60" cy="58" r="2.5" fill="${style.lightColor}"><animate attributeName="opacity" values=".4;1;.4" dur="3.2s" repeatCount="indefinite"/></circle>
+      <circle cx="38" cy="100" r="2.5" fill="${style.lightColor}"><animate attributeName="opacity" values="1;.4;1" dur="2.6s" repeatCount="indefinite"/></circle>
+      <circle cx="82" cy="100" r="2.5" fill="${style.lightColor}"><animate attributeName="opacity" values=".4;1;.4" dur="2.2s" repeatCount="indefinite"/></circle>
+      <g style="animation:twinkle 2.8s ease-in-out infinite; opacity:${style.starBright}">
+        <path d="M60,2 L63,14 L75,14 L65,21 L69,33 L60,25 L51,33 L55,21 L45,14 L57,14 Z" fill="#ffd166" style="filter:drop-shadow(0 0 6px #ffd166)"/>
+      </g>
+    </svg>`;
+  }
+  // 封存态：礼物盒 SVG
+  function giftBoxSVG(style) {
+    return `
+    <svg viewBox="0 0 120 150" class="w-full h-auto">
+      <ellipse cx="60" cy="140" rx="46" ry="8" fill="rgba(0,0,0,.25)"/>
+      <rect x="32" y="72" width="56" height="52" rx="6" fill="${style.ornamentColor}"/>
+      <rect x="29" y="62" width="62" height="16" rx="4" fill="${style.ornamentColor2}"/>
+      <rect x="57" y="52" width="6" height="72" fill="#d9b45c"/>
+      <circle cx="60" cy="60" r="6" fill="#ffd166"/><circle cx="60" cy="60" r="3" fill="#e8c97a"/>
+      <path d="M48,60 C52,48 68,48 72,60" stroke="#d9b45c" stroke-width="4" fill="none"/>
+      <g style="animation:floaty 3s ease-in-out infinite">
+        <path d="M60,10 L64,26 L80,26 L66,35 L71,52 L60,42 L49,52 L54,35 L40,26 L56,26 Z" fill="#ffd166" style="filter:drop-shadow(0 0 6px #ffd166)"/>
+      </g>
+    </svg>`;
+  }
+
+  function formatTime(ts) {
+    try {
+      const d = new Date(ts); const p=(n)=>String(n).padStart(2,"0");
+      return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes());
+    } catch { return ""; }
+  }
+
+  // ============ 全局状态 ============
+  let currentTree = null;
+  let revealed = false;
+  let currentDetail = null;
+
+  function isRevealable() {
+    const real = realNow();
+    return real >= christmasEveDate(new Date(real)).getTime();
+  }
+
+  // ============ 视图切换 ============
+  function showClaim() { $("#view-claim").classList.remove("hidden"); $("#view-tree").classList.add("hidden"); }
+  function showTree() { $("#view-tree").classList.remove("hidden"); $("#view-claim").classList.add("hidden"); }
+
+  // ============ 领树 ============
+  $("#claim-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errEl = $("#claim-error"); errEl.classList.add("hidden");
+    if (!sb) { showToast("未配置 Supabase", true); return; }
+    const isAnon = $("#claim-anon").checked;
+    const name = $("#claim-name").value.trim();
+    if (!isAnon && !name) { errEl.textContent = "请填写昵称，或勾选「匿名领树」"; errEl.classList.remove("hidden"); return; }
+    if (!isAnon && (name.length > 16 || /[<>`\[\]()`{}]/.test(name))) { errEl.textContent = "昵称包含不允许的字符"; errEl.classList.remove("hidden"); return; }
+
+    const btn = $("#claim-btn"); btn.disabled = true; $("#claim-label").textContent = "🎄 领取中…";
+    let code = genCode();
+    let done = false;
+    // 短码碰撞重试（最多 5 次）
+    for (let i = 0; i < 5 && !done; i++) {
+      const { data, error } = await sb.from("christmas_trees")
+        .insert({ tree_code: code, owner_name: isAnon ? null : name, is_anonymous: isAnon })
+        .select("id, tree_code, owner_name, is_anonymous").single();
+      if (!error) { currentTree = data; done = true; }
+      else if (error.code === "23505") { code = genCode(); } // 唯一冲突，换码
+      else { console.error(error); showToast("领取失败，请稍后再试", true); break; }
+    }
+    btn.disabled = false; $("#claim-label").textContent = "🎄 领取我的圣诞树";
+    if (done) {
+      // 更新 URL 并切到树视图（保留短码，便于分享）
+      history.replaceState(null, "", "?t=" + code);
+      renderTreeHeader();
+      showTree();
+      loadWishes(true);
+      showToast("🎄 恭喜领取你的圣诞树！快去分享链接吧");
+    }
+  });
+
+  $("#claim-anon").addEventListener("change", (e) => {
+    $("#claim-name-wrap").style.display = e.target.checked ? "none" : "block";
+  });
+
+  // ============ 初始化：判断视图 ============
+  async function init() {
+    renderMusicUI();
+    $("#volume-slider").value = LS.get("volume", 60);
+    $("#volume-val").textContent = LS.get("volume", 60) + "%";
+    $("#snow-icon").textContent = snowOn ? "❄️" : "🚫";
+    if (!sb) { showClaim(); showToast("未配置 Supabase，请先填入项目信息", true); return; }
+
+    // 先同步服务端时间，再判断视图与倒计时（保证「不能改本地时钟提前拆开」）
+    await syncServerTime();
+
+    const code = treeCodeFromUrl();
+    if (!code) { showClaim(); return; }
+
+    // 有短码，尝试加载树
+    const { data, error } = await sb.from("christmas_trees")
+      .select("id, tree_code, owner_name, is_anonymous").eq("tree_code", code).maybeSingle();
+    if (error || !data) { showClaim(); showToast(error ? "加载失败" : "该树不存在或链接无效，请重新领取", true); return; }
+    currentTree = data;
+    renderTreeHeader();
+    showTree();
+    loadWishes(true);
+    startCountdown();
+  }
+
+  function renderTreeHeader() {
+    if (!currentTree) return;
+    const owner = currentTree.is_anonymous ? "匿名" : (currentTree.owner_name || "匿名");
+    $("#tree-owner-name").textContent = owner;
+    $("#tree-sub").textContent = "朋友为你封存的祝福，将在平安夜拆开";
+  }
+
+  // ============ 倒计时 / 拆开 ============
+  let cdTimer = null;
+  function startCountdown() {
+    clearInterval(cdTimer);
+    function tick() {
+      const now = realNow();
+      const target = christmasEveDate(new Date(now));
+      let diff = target.getTime() - now;
+      if (diff <= 0) {
+        // 到点：隐藏倒计时，显示拆开按钮
+        $("#countdown-wrap").classList.add("hidden");
+        $("#reveal-wrap").classList.remove("hidden");
+        clearInterval(cdTimer);
+        return;
+      }
+      const d = Math.floor(diff/86400000); const h = Math.floor(diff/3600000)%24;
+      const m = Math.floor(diff/60000)%60; const s = Math.floor(diff/1000)%60;
+      $("#cd-d").textContent = d; $("#cd-h").textContent = h;
+      $("#cd-m").textContent = m; $("#cd-s").textContent = s;
+    }
+    tick();
+    cdTimer = setInterval(tick, 1000);
+    if (isRevealable()) { tick(); }
+  }
+
+  $("#reveal-btn").addEventListener("click", () => {
+    if (!currentTree) return;
+    revealed = true;
+    // 开盒动画：按钮抖动后重载列表显示内容
+    const btn = $("#reveal-btn");
+    btn.classList.add("shaking");
+    btn.disabled = true;
+    btn.textContent = "🎉 拆开中…";
+    setTimeout(() => {
+      $("#reveal-wrap").classList.add("hidden");
+      const box = document.createElement("div");
+      $("#list-title").textContent = "🎁 大家给你的祝福";
+      loadWishes(true);
+      showToast("🎉 祝福已拆开！");
+    }, 600);
+  });
+
+  // ============ 祝福列表加载 ============
+  const PAGE_SIZE = 10;
+  let lastLoaded = 0, hasMore = true, loading = false;
+
+  // 封存态 vs 拆开态：封存时用假卡片占位，不显示内容
+  function renderCard(wish, visible) {
+    const style = makeTreeStyle(wish.id);
+    const card = document.createElement("div");
+    card.className = "panel card-hover p-4 flex flex-col gap-3 animate-fadeInUp" + (visible ? "" : " opacity-80");
+    card.dataset.id = wish.id;
+
+    if (visible) {
+      const nick = wish.is_anonymous ? "匿名" : safeText(wish.nickname || "匿名");
+      const msg = safeText(wish.message);
+      card.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs ${wish.is_anonymous ? 'text-cream/50' : 'text-gold'}">${nick}</span>
+          <span class="text-xs text-cream/40">${formatTime(wish.created_at)}</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="w-16 shrink-0">${treeSVG(style)}</div>
+          <p class="wish-text text-sm text-cream/90 flex-1">${msg}</p>
+        </div>
+        <div class="flex items-center justify-between mt-1">
+          <button class="like-btn btn text-xs px-3 py-1.5 rounded-full border border-rose-300/30 bg-pine/40 text-cream/90">❤️ <span class="like-count">${wish.like_count}</span></button>
+          <button class="export-btn btn text-xs px-3 py-1.5 rounded-full border border-gold/30 bg-pine/40 text-cream/90">📷 导出</button>
+        </div>`;
+      card.addEventListener("click", (e) => {
+        if (e.target.closest(".like-btn")) return likeWish(wish, e.target.closest(".like-btn"));
+        if (e.target.closest(".export-btn")) return openDetail(wish, true);
+        openDetail(wish, false);
+      });
+    } else {
+      // 封存态：礼物盒 + 占位
+      card.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-gold">🎁 一封封存的祝福</span>
+          <span class="text-xs text-cream/40">${isRevealable() ? "" : "平安夜拆开"}</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="w-16 shrink-0">${giftBoxSVG(style)}</div>
+          <p class="wish-text text-sm text-cream/40 flex-1">祝福已封存，平安夜拆开才能看到 💌</p>
+        </div>`;
+    }
+    return card;
+  }
+
+  async function loadWishes(reset) {
+    if (!sb || !currentTree) return;
+    if (loading) return;
+    if (!reset && !hasMore) return;
+    loading = true;
+    $("#list-loading").classList.remove("hidden");
+    $("#list-empty").classList.add("hidden");
+    $("#list-end").classList.add("hidden");
+
+    try {
+      let q = sb.from("christmas_wishes")
+        .select("id, tree_id, is_anonymous, nickname, message, like_count, created_at")
+        .eq("tree_id", currentTree.id)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(PAGE_SIZE);
+      if (!reset && lastLoaded) q = q.lt("created_at", lastLoaded);
+      const { data, error } = await q;
+      if (error) throw error;
+
+      const list = $("#wish-list");
+      if (reset) list.innerHTML = "";
+
+      // 决定是否可见
+      const visible = revealed;
+
+      if (reset && (!data || data.length === 0)) {
+        $("#list-empty").classList.remove("hidden");
+        $("#list-loading").classList.add("hidden");
+        loading = false;
+        return;
+      }
+      data.forEach((w) => list.appendChild(renderCard(w, visible)));
+      const total = reset ? data.length : list.children.length;
+      $("#list-count").textContent = total + " 份祝福";
+      hasMore = data.length === PAGE_SIZE;
+      if (hasMore && data.length) lastLoaded = data[data.length - 1].created_at;
+      $("#list-end").classList.toggle("hidden", hasMore);
+    } catch (e) {
+      console.error(e);
+      showToast("加载失败，请稍后再试", true);
+    }
+    $("#list-loading").classList.add("hidden");
+    loading = false;
+  }
+
+  const io = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting) loadWishes(false);
+  }, { rootMargin: "300px" });
+  io.observe($("#list-end"));
+
+  // ============ 写祝福 ============
+  let submitting = false, lastSubmitAt = 0;
+
+  $("#wish-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const errEl = $("#form-error"); errEl.classList.add("hidden");
+    const isAnon = $("#anonymous-check").checked;
+    const nickname = $("#nickname").value.trim();
+    const message = $("#message").value;
+
+    const v = validateText(message);
+    if (!v.ok) { errEl.textContent = v.reason; errEl.classList.remove("hidden"); return; }
+    if (!isAnon && !nickname) { errEl.textContent = "请填写昵称，或勾选「匿名」"; errEl.classList.remove("hidden"); return; }
+    if (!isAnon && (nickname.length > 16 || /[<>`\[\]()`{}]/.test(nickname))) { errEl.textContent = "昵称包含不允许的字符"; errEl.classList.remove("hidden"); return; }
+
+    const now = Date.now();
+    if (submitting) return;
+    if (now - lastSubmitAt < 5000) { errEl.textContent = "提交过于频繁，请稍后再试"; errEl.classList.remove("hidden"); return; }
+
+    submitting = true; lastSubmitAt = now;
+    const btn = $("#submit-btn"); btn.disabled = true;
+    $("#submit-label").textContent = "🎁 封存中…";
+
+    try {
+      if (!sb || !currentTree) throw new Error("no tree");
+      const { error } = await sb.from("christmas_wishes").insert({
+        tree_id: currentTree.id,
+        is_anonymous: isAnon,
+        nickname: isAnon ? null : nickname,
+        message: message.trim(),
+        like_count: 0
+      });
+      if (error) throw error;
+      $("#message").value = ""; $("#nickname").value = "";
+      $("#char-count").textContent = "0 / 200";
+      showToast("🎁 祝福已封存，平安夜才拆开");
+      await loadWishes(true);
+    } catch (err) {
+      console.error(err);
+      errEl.textContent = "提交失败，请稍后再试"; errEl.classList.remove("hidden");
+    }
+    submitting = false; btn.disabled = false;
+    $("#submit-label").textContent = "🎁 封存我的祝福";
+  });
+
+  $all(".quick-btn").forEach((b) => b.addEventListener("click", () => {
+    $("#message").value = b.textContent.trim();
+    $("#char-count").textContent = $("#message").value.length + " / 200";
+  }));
+  $("#message").addEventListener("input", (e) => { $("#char-count").textContent = e.target.value.length + " / 200"; });
+  $("#anonymous-check").addEventListener("change", (e) => { $("#nickname-wrap").style.display = e.target.checked ? "none" : "block"; });
+
+  // ============ 点赞 ============
+  const likedSet = new Set(LS.get("liked", []));
+  async function likeWish(wish, btnEl) {
+    if (!sb) { showToast("未配置 Supabase", true); return; }
+    if (likedSet.has(String(wish.id))) { showToast("你已经点过赞啦 ❤️"); return; }
+    try {
+      const { error } = await sb.rpc("increment_like", { wish_id: wish.id });
+      if (error) {
+        const { data, error: e2 } = await sb.from("christmas_wishes")
+          .update({ like_count: wish.like_count + 1 }).eq("id", wish.id)
+          .select("like_count").single();
+        if (e2) throw e2;
+        wish.like_count = data.like_count;
+      } else { wish.like_count += 1; }
+      likedSet.add(String(wish.id));
+      LS.set("liked", [...likedSet]);
+      document.querySelectorAll(`[data-id="${wish.id}"] .like-count`).forEach(el => el.textContent = wish.like_count);
+      if (btnEl) btnEl.disabled = true;
+      if (currentDetail && currentDetail.id === wish.id) updateDetailLike(wish);
+      showToast("❤️ 谢谢你点亮这棵小树！");
+    } catch (err) { console.error(err); showToast("点赞失败，请稍后再试", true); }
+  }
+
+  // ============ 详情弹窗 ============
+  function openDetail(wish, _scroll) {
+    currentDetail = wish;
+    const style = makeTreeStyle(wish.id);
+    const nick = wish.is_anonymous ? "匿名" : safeText(wish.nickname || "匿名");
+    const msg = safeText(wish.message);
+    $("#detail-body").innerHTML = `
+      <div class="flex justify-center mb-3"><div class="w-36">${treeSVG(style)}</div></div>
+      <p class="text-center text-gold mb-1">${nick}</p>
+      <p class="text-center text-xs text-cream/40 mb-4">${formatTime(wish.created_at)}</p>
+      <p class="wish-text text-sm text-cream/90 leading-relaxed">${msg}</p>`;
+    $("#detail-like").textContent = "❤️ " + wish.like_count;
+    $("#detail-like").disabled = likedSet.has(String(wish.id));
+    $("#detail-modal").classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+  }
+  function updateDetailLike(wish) {
+    $("#detail-like").textContent = "❤️ " + wish.like_count;
+    $("#detail-like").disabled = true;
+  }
+  function closeDetail() { $("#detail-modal").classList.add("hidden"); document.body.style.overflow = ""; currentDetail = null; }
+  $("#detail-close").addEventListener("click", closeDetail);
+  $("#detail-modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeDetail(); });
+  $("#detail-like").addEventListener("click", () => { if (currentDetail) likeWish(currentDetail, null); });
+  $("#detail-export").addEventListener("click", () => { if (currentDetail) exportCard(currentDetail); });
+
+  // ============ 导出图片 ============
+  async function exportCard(wish) {
+    const style = makeTreeStyle(wish.id);
+    const v = validateText(wish.message);
+    if (!v.ok) { showToast("内容安全校验未通过，无法导出", true); return; }
+    const c = $("#export-canvas");
+    const cx = c.getContext("2d");
+    const W = 1080, H = 1440;
+    c.width = W; c.height = H;
+    const bg = cx.createLinearGradient(0,0,0,H);
+    bg.addColorStop(0, "#2b5a47"); bg.addColorStop(1, "#10261e");
+    cx.fillStyle = bg; cx.fillRect(0,0,W,H);
+    const sr = seededRandom(Number(wish.id) || 7);
+    for (let i=0;i<80;i++){ cx.beginPath(); cx.arc(sr()*W, sr()*H, 1+sr()*3, 0, Math.PI*2); cx.fillStyle="rgba(255,255,255,"+(0.2+sr()*0.5)+")"; cx.fill(); }
+    cx.strokeStyle = "#d9b45c"; cx.lineWidth = 6; cx.strokeRect(24,24,W-48,H-48);
+    cx.strokeStyle = "rgba(232,201,122,.4)"; cx.lineWidth = 2; cx.strokeRect(38,38,W-76,H-76);
+    cx.textAlign = "center";
+    cx.fillStyle = "#e8c97a"; cx.font = "bold 52px 'Songti SC','Noto Serif SC',Georgia,serif";
+    cx.fillText("Merry Christmas", W/2, 130);
+    drawTreeOnCanvas(cx, W/2, 380, style);
+    const nick = wish.is_anonymous ? "匿名" : (wish.nickname || "匿名");
+    cx.fillStyle = "#d9b45c"; cx.font = "36px system-ui,'PingFang SC','Microsoft YaHei',sans-serif";
+    cx.fillText("— " + nick + " —", W/2, 740);
+    cx.fillStyle = "#f6efe3"; cx.font = "34px system-ui,'PingFang SC','Microsoft YaHei',sans-serif";
+    const lines = wrapText(cx, wish.message, 820);
+    let ty = 820; lines.forEach((ln)=>{ cx.fillText(ln, W/2, ty); ty += 52; });
+    cx.fillStyle = "rgba(246,239,227,.6)"; cx.font = "26px system-ui,sans-serif";
+    cx.fillText(formatTime(wish.created_at), W/2, H-80);
+    cx.fillStyle = "rgba(217,180,92,.5)"; cx.font = "24px system-ui,sans-serif";
+    cx.fillText("🎄 来自圣诞留言树", W/2, H-40);
+    try {
+      const url = c.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = url; a.download = "christmas-wish-"+wish.id+".png";
+      document.body.appendChild(a); a.click(); a.remove();
+      showToast("📷 图片已导出，快去分享吧！");
+    } catch (err) { console.error(err); showToast("导出失败，请重试", true); }
+  }
+  function drawTreeOnCanvas(cx, x, y, style) {
+    const glow = cx.createRadialGradient(x, y+40, 10, x, y+40, 130);
+    glow.addColorStop(0, "rgba(255,255,255,.16)"); glow.addColorStop(1, "rgba(255,255,255,0)");
+    cx.fillStyle = glow; cx.fillRect(x-140, y-120, 280, 280);
+    cx.fillStyle = "#6b4226"; cx.fillRect(x-14, y+150, 28, 52);
+    cx.fillStyle = "#2d6a4f"; cx.beginPath(); cx.moveTo(x,y-160); cx.lineTo(x-70,y-40); cx.lineTo(x+70,y-40); cx.closePath(); cx.fill();
+    cx.fillStyle = "#256447"; cx.beginPath(); cx.moveTo(x,y-95); cx.lineTo(x-90,y+35); cx.lineTo(x+90,y+35); cx.closePath(); cx.fill();
+    cx.fillStyle = "#1e5638"; cx.beginPath(); cx.moveTo(x,y-20); cx.lineTo(x-110,y+150); cx.lineTo(x+110,y+150); cx.closePath(); cx.fill();
+    [[x-40,y-10],[x+45,y+30],[x-20,y+90],[x+30,y-30],[x+60,y+100]].forEach(([bx,by], i)=>{
+      cx.beginPath(); cx.arc(bx,by,10,0,Math.PI*2); cx.fillStyle = i%2 ? style.ornamentColor : style.ornamentColor2; cx.fill(); });
+    [[x-55,y-55],[x+55,y-70],[x,y-25],[x-70,y+80],[x+70,y+80]].forEach(([lx,ly])=>{
+      cx.beginPath(); cx.arc(lx,ly,7,0,Math.PI*2); cx.fillStyle = style.lightColor; cx.fill(); });
+    cx.save(); cx.globalAlpha = style.starBright; cx.fillStyle = "#ffd166"; cx.beginPath();
+    const sx=x, sy=y-160, outer=30, inner=12, pts=5;
+    for (let i=0;i<pts*2;i++){ const r=i%2===0?outer:inner; const a=-Math.PI/2+i*Math.PI/pts;
+      const px=sx+Math.cos(a)*r, py=sy+Math.sin(a)*r; i===0?cx.moveTo(px,py):cx.lineTo(px,py); }
+    cx.closePath(); cx.fill(); cx.restore();
+  }
+  function wrapText(cx, text, maxW) {
+    const lines = []; let cur = "";
+    for (const ch of text) {
+      if (cx.measureText(cur + ch).width > maxW) { lines.push(cur); cur = ch; } else cur += ch;
+    }
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [""];
+  }
+
+  // ============ 分享 ============
+  $("#share-btn").addEventListener("click", async () => {
+    const url = location.href;
+    try {
+      if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(url);
+      else {
+        const ta = document.createElement("textarea"); ta.value = url;
+        document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+      }
+      showToast("🔗 分享链接已复制！");
+    } catch (e) { showToast("复制失败，请手动复制地址栏链接", true); }
+  });
+
+  // ============ Toast ============
+  let toastTimer = null;
+  function showToast(msg, isErr) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.className = "toast px-5 py-2.5 rounded-full text-sm " + (isErr ? "bg-rose-500/90 text-white" : "bg-pine-light/95 text-cream");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.classList.add("hidden"); }, 2600);
+  }
+
+  // ============ 启动 ============
+  init();
+</script>
+</body>
+</html>
